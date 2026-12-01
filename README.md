@@ -60,12 +60,11 @@ O roteamento estático será utilizado para permitir a comunicação entre as re
 ### 3.1. Configuração no R1
 
 ```cisco
-ip route 0.0.0.0 0.0.0.0 192.168.14.2
+ip route 0.0.0.0 0.0.0.0 200.0.0.2
 
 ip route 192.168.10.0 255.255.255.0 10.0.0.2
 ip route 192.168.20.0 255.255.255.0 10.0.0.2
 
-ip default-gateway 192.168.14.2
 ```
 
 ### 3.2. Configuração no SW
@@ -73,7 +72,6 @@ ip default-gateway 192.168.14.2
 ```cisco
 ip route 0.0.0.0 0.0.0.0 10.0.0.1
 
-ip route 192.168.14.0 255.255.255.0 10.0.0.1
 ```
 
 ---
