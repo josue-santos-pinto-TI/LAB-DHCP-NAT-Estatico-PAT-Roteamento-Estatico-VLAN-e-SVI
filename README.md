@@ -1,5 +1,8 @@
 # LAB – DHCP, NAT Estático, PAT, Roteamento Estático, VLAN e SVI
 
+![LAB](https://github.com/user-attachments/assets/70b08526-6295-488f-b7ad-d99ad4210c47)
+
+
 ## 1. Objetivo do Laboratório
 
 Este laboratório tem como objetivo demonstrar, na prática, como implementar e configurar os principais recursos de redes em dispositivos **Cisco**, abordando os seguintes conceitos:
@@ -17,15 +20,23 @@ Durante o desenvolvimento do laboratório, serão realizadas configurações de 
 
 ## 2. Topologia e Configuração de Endereçamento IP
 
-### R1 – Roteador Cisco
+### ISP – Roteador Cisco 2911
 
 | Interface | Endereço IP | Descrição |
 |---|---|---|
-| Fa0/0 | DHCP Client | Interface de saída para internet |
+| Gi0/0 | 200.0.0.2/30 | Ponto a ponto (PTP) com R1 |
+| Lo1 | 8.8.8.8/32 | Loopback Simulando Internet |
+| Lo2 | 8.8.4.4/32 | Loopback Simulando Internet |
+
+### R1 – Roteador Cisco 2621XM
+
+| Interface | Endereço IP | Descrição |
+|---|---|---|
+| Fa0/0 | 200.0.0.1/30 | Interface de saída para internet |
 | Fa1/0 | 10.0.0.1/30 | Ponto a ponto (PTP) com SW |
 | Fa2/0 | 172.16.0.1/24 | Gateway para Windows Server |
 
-### SW – Switch Cisco
+### SW – Switch Cisco 3560-24PS
 
 | Interface | Endereço IP | Descrição |
 |---|---|---|
@@ -33,7 +44,7 @@ Durante o desenvolvimento do laboratório, serão realizadas configurações de 
 | VLAN 10 | 192.168.10.1/24 | SVI e Gateway da VLAN 10 |
 | VLAN 20 | 192.168.20.1/24 | SVI e Gateway da VLAN 20 |
 
-### Windows Server
+### Server
 
 | Interface | Endereço IP | Configuração |
 |---|---|---|
@@ -42,9 +53,92 @@ Durante o desenvolvimento do laboratório, serão realizadas configurações de 
 
 ---
 
-## 3. Configuração das VLANs no Switch
+## 3. Configuração do Roteamento Estático
 
-### 3.1. Criando as VLANs
+O roteamento estático será utilizado para permitir a comunicação entre as redes conectadas ao roteador R1 e ao switch SW, além de definir a rota padrão para a saída à internet.
+
+### 3.1. Configuração no R1
+
+```cisco
+ip route 0.0.0.0 0.0.0.0 192.168.14.2
+
+ip route 192.168.10.0 255.255.255.0 10.0.0.2
+ip route 192.168.20.0 255.255.255.0 10.0.0.2
+
+ip default-gateway 192.168.14.2
+```
+
+### 3.2. Configuração no SW
+
+```cisco
+ip route 0.0.0.0 0.0.0.0 10.0.0.1
+
+ip route 192.168.14.0 255.255.255.0 10.0.0.1
+```
+
+---
+
+## 4. Configuração do NAT e PAT
+
+O NAT e o PAT serão configurados no roteador R1 para permitir que os dispositivos da rede interna utilizem a interface externa para comunicação com outras redes.
+
+### 4.1. Definindo as interfaces NAT
+
+**Interface Outside:**
+
+A interface FastEthernet0/0 será definida como interface externa, responsável pela comunicação com a rede de saída.
+
+```cisco
+interface FastEthernet0/0
+ ip nat outside
+```
+
+**Interfaces Inside:**
+
+As interfaces FastEthernet1/0 e FastEthernet2/0 serão definidas como interfaces internas.
+
+```cisco
+interface FastEthernet1/0
+ ip nat inside
+
+interface FastEthernet2/0
+ ip nat inside
+```
+
+### 4.2. Criando a ACL para o PAT
+
+A ACL será responsável por identificar quais redes internas poderão utilizar o PAT.
+
+```cisco
+ip access-list standard LAN
+ permit 192.168.10.0 0.0.0.255
+ permit 192.168.20.0 0.0.0.255
+```
+
+### 4.3. Configurando o NAT Estático
+
+O NAT Estático permite realizar o mapeamento fixo de um endereço IP interno para um endereço externo.
+
+```cisco
+ip nat inside source static 172.16.0.100 interface FastEthernet0/0
+```
+
+### 4.4. Configurando o PAT (NAT Overload)
+
+O PAT permite que vários dispositivos da rede interna compartilhem o endereço IP da interface externa, diferenciando as conexões por meio das portas de origem.
+
+```cisco
+ip nat inside source list LAN interface FastEthernet0/0 overload
+```
+
+---
+Adicione o tópico abaixo ao final do seu documento, após as considerações finais ou antes delas, para validar o funcionamento das configurações realizadas no laboratório.
+
+---
+
+## 5. Configuração das VLANs no Switch
+
+### 5.1. Criando as VLANs
 
 ```cisco
 enable
@@ -59,7 +153,7 @@ vlan 20
 end
 ```
 
-### 3.2. Associando as portas às VLANs
+### 5.2. Associando as portas às VLANs
 
 **VLAN 10 – MARKETING**
 
@@ -89,7 +183,7 @@ end
 
 ---
 
-## 4. Configuração das SVI (Switched Virtual Interface)
+## 6. Configuração das SVI (Switched Virtual Interface)
 
 As interfaces SVI permitem configurar endereços IP diretamente nas VLANs, possibilitando a comunicação entre diferentes redes por meio do roteamento de camada 3.
 
@@ -118,11 +212,11 @@ end
 
 ---
 
-## 5. Configuração do DHCP
+## 7. Configuração do DHCP
 
 O DHCP será responsável por distribuir automaticamente os endereços IP aos dispositivos conectados às VLANs 10 e 20.
 
-### 5.1. Reservando endereços IP
+### 7.1. Reservando endereços IP
 
 Os endereços reservados não serão distribuídos pelo servidor DHCP, permitindo sua utilização em dispositivos com endereçamento estático.
 
@@ -136,7 +230,7 @@ ip dhcp excluded-address 192.168.20.1 192.168.20.50
 end
 ```
 
-### 5.2. Configurando o DHCP – VLAN 10
+### 7.2. Configurando o DHCP – VLAN 10
 
 ```cisco
 enable
@@ -152,7 +246,7 @@ ip dhcp pool LAN10
 end
 ```
 
-### 5.3. Configurando o DHCP – VLAN 20
+### 7.3. Configurando o DHCP – VLAN 20
 
 ```cisco
 enable
@@ -170,88 +264,6 @@ end
 
 ---
 
-## 6. Configuração do Roteamento Estático
-
-O roteamento estático será utilizado para permitir a comunicação entre as redes conectadas ao roteador R1 e ao switch SW, além de definir a rota padrão para a saída à internet.
-
-### 6.1. Configuração no R1
-
-```cisco
-ip route 0.0.0.0 0.0.0.0 192.168.14.2
-
-ip route 192.168.10.0 255.255.255.0 10.0.0.2
-ip route 192.168.20.0 255.255.255.0 10.0.0.2
-
-ip default-gateway 192.168.14.2
-```
-
-### 6.2. Configuração no SW
-
-```cisco
-ip route 0.0.0.0 0.0.0.0 10.0.0.1
-
-ip route 192.168.14.0 255.255.255.0 10.0.0.1
-```
-
----
-
-## 7. Configuração do NAT e PAT
-
-O NAT e o PAT serão configurados no roteador R1 para permitir que os dispositivos da rede interna utilizem a interface externa para comunicação com outras redes.
-
-### 7.1. Definindo as interfaces NAT
-
-**Interface Outside:**
-
-A interface FastEthernet0/0 será definida como interface externa, responsável pela comunicação com a rede de saída.
-
-```cisco
-interface FastEthernet0/0
- ip nat outside
-```
-
-**Interfaces Inside:**
-
-As interfaces FastEthernet1/0 e FastEthernet2/0 serão definidas como interfaces internas.
-
-```cisco
-interface FastEthernet1/0
- ip nat inside
-
-interface FastEthernet2/0
- ip nat inside
-```
-
-### 7.2. Criando a ACL para o PAT
-
-A ACL será responsável por identificar quais redes internas poderão utilizar o PAT.
-
-```cisco
-ip access-list standard LAN
- permit 192.168.10.0 0.0.0.255
- permit 192.168.20.0 0.0.0.255
-```
-
-### 7.3. Configurando o NAT Estático
-
-O NAT Estático permite realizar o mapeamento fixo de um endereço IP interno para um endereço externo.
-
-```cisco
-ip nat inside source static 172.16.0.100 interface FastEthernet0/0
-```
-
-### 7.4. Configurando o PAT (NAT Overload)
-
-O PAT permite que vários dispositivos da rede interna compartilhem o endereço IP da interface externa, diferenciando as conexões por meio das portas de origem.
-
-```cisco
-ip nat inside source list LAN interface FastEthernet0/0 overload
-```
-
----
-Adicione o tópico abaixo ao final do seu documento, após as considerações finais ou antes delas, para validar o funcionamento das configurações realizadas no laboratório.
-
----
 
 ## 8. Testes e Verificação de Conectividade
 
